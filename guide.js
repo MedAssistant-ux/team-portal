@@ -70,6 +70,7 @@
   const g=api.state.guide
   root.classList.add('lg-steps')
   const missing=()=>questions.findIndex(q=>!answer(q,g))
+  let refresh
   function show(i,focus=true){
    root.replaceChildren()
    const q=questions[i]
@@ -83,24 +84,33 @@
     const tip=add(root,'p',q.tip,'muted')
     tip.id='lg-tip'
     const field=add(root,'fieldset')
+    const radios=[]
     add(field,'legend',q.title,'lg-sr')
     field.setAttribute('aria-describedby',tip.id)
     for(const [key,name] of q.answers){
      const row=add(field,'label'),radio=add(row,'input')
-     radio.type='radio';radio.name='lg-'+q.id;radio.value=key;radio.checked=key===g[q.id]
+     radios.push(radio)
+     radio.type='radio';radio.name='lg-'+q.id;radio.value=key
      add(row,'span',name)
      radio.onchange=()=>{
       if(!radio.checked)return
-      g[q.id]=key;bar.value=window.guideCount(g)
-      next.disabled=false
+      g[q.id]=key
+      refresh()
       api.save()
      }
     }
     const actions=add(root,'div','','lg-actions')
     if(i>0)button(actions,'Back',()=>show(i-1))
-    const next=button(actions,i===4||missing()<0?'See my priorities':'Next',()=>show(i===4||missing()<0?missing():i+1),true)
-    next.disabled=!answer(q,g)
+    const next=button(actions,'',()=>show(i===4||missing()<0?missing():i+1),true)
+    refresh=()=>{
+     bar.value=window.guideCount(g)
+     for(const radio of radios)radio.checked=radio.value===g[q.id]
+     next.disabled=!answer(q,g)
+     next.textContent=i===4||missing()<0?'See my priorities':'Next'
+    }
+    refresh()
    }else{
+    refresh=()=>show(missing(),false)
     add(root,'p','Use this list to request written guidance. Your answers do not establish licensing status or permission to open.','muted')
     const priorities=selected(g).sort((x,y)=>x.a[2]-y.a[2]||x.index-y.index)
     for(const [rank,{a,index}] of priorities.entries()){
@@ -122,6 +132,7 @@
   }
   window.guideResume=()=>show(missing())
   show(missing(),false)
+  return ()=>refresh()
  }
  const glossary=[
   ['Practice & licensing',[

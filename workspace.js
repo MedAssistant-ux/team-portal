@@ -12,7 +12,7 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
   research:['Research & Documents','Library','M3 4h7l2 3h9v13H3z M7 12h10 M7 16h6']
  }
  const links={}
- let state,secret,initial=null,rev=0,writing=Promise.resolve(),busy=false,unsafe=false,conflict=false,pendingImport=null
+ let state,secret,team,refreshGuide,refreshFinance,earlier,oldText,busy=false,pendingImport=null
  let progress,contacts,current='',ready=false
  const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
  const empty=()=>({version:1,advanced:false,start:localDay(),review:false,guide:{},tasks:{},records:{},contacts:{custom:[],log:[]},weeks:[1,3,6,2],finance:{}})
@@ -28,62 +28,74 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
   const f=JSON.parse(text)
   if(f?.format!=='mediterra-1')throw Error('format')
   const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(f.iv),additionalData:extra},secret,bytes(f.data))
-  const v=JSON.parse(new TextDecoder().decode(raw))
-  if(v?.version!==1||!Array.isArray(v.weeks)||v.weeks.length!==4||v.weeks.some(n=>!Number.isInteger(n)||n<1||n>104)||
-    !['guide','tasks','records','contacts','finance'].every(k=>v[k]&&typeof v[k]==='object'&&!Array.isArray(v[k]))||
-    !Array.isArray(v.contacts.custom)||!Array.isArray(v.contacts.log))throw Error('invalid data')
-  return v
+  return JSON.parse(new TextDecoder().decode(raw))
  }
  function status(text,warning=''){
   el('saved').textContent=text;el('saved').classList.toggle('problem',!!warning)
   el('warning').hidden=!warning;el('warning').textContent=warning
  }
- function protect(reason){
-  conflict=true
-  status('Save a backup',reason+' Saving here is paused. Download a backup to keep your changes.')
+ function apply(value){
+  const changed=k=>JSON.stringify(state[k])!==JSON.stringify(value[k])
+  const guideChanged=changed('guide'),financeChanged=changed('finance'),contactsChanged=changed('contacts')
+  const timing=changed('start')||changed('weeks')||changed('decision')
+  for(const key of ['tasks','records','guide','finance','contacts']){
+   if(!changed(key))continue
+   const obj=state[key]
+   for(const k of Object.keys(obj))delete obj[k]
+   Object.assign(obj,value[key])
+  }
+  state.start=value.start;state.weeks=value.weeks
+  if(value.decision)state.decision=value.decision
+  else delete state.decision
+  state.review=value.review
+  if(!ready)return
+  if(guideChanged)refreshGuide()
+  if(financeChanged)refreshFinance()
+  if(contactsChanged)contacts.sync()
+  progress.sync(timing);refresh()
  }
- async function load(){
+ async function load(key){
   state=empty()
-  try{initial=localStorage.getItem(storeKey);if(initial)state=await unseal(initial)
-   status(initial?'Saved here':'Auto-save on')
-  }catch{protect(initial?'The existing plan could not be opened.':'This browser has blocked local storage.')}
+  try{
+   state.advanced=localStorage.getItem('mediterra.view')==='advanced'
+   oldText=localStorage.getItem(storeKey)
+   if(oldText){
+    el('oldSection').hidden=false
+    el('earlier').hidden=localStorage.getItem('mediterra.earlier.seen')==='yes'
+    earlier=window.validatePlan(await unseal(oldText))
+    el('oldSummary').textContent=summary(earlier)+' This copy is private to this browser. Adding it shares its notes and figures. Existing shared entries take priority.'
+   }
+  }catch{
+   el('addOld').disabled=true
+   el('oldSummary').textContent='This earlier copy could not be opened. You can still download it.'
+  }
+  team=window.teamPlan({state,seal,unseal,key,apply,status})
+  await team.load()
  }
- function save(){
-  state.updated=new Date().toISOString()
-  const id=++rev;unsafe=true
-  if(ready)refresh()
-  if(conflict)return
-  status('Saving…')
-  const copy=JSON.stringify(state)
-  writing=writing.then(async()=>{
-   if(id!==rev||conflict)return
-   const encrypted=await seal(copy)
-   if(id!==rev||conflict)return
-   if(localStorage.getItem(storeKey)!==initial){protect('Another tab has changed this plan.');return}
-   localStorage.setItem(storeKey,encrypted);initial=encrypted;unsafe=false;status('Saved here')
-  }).catch(()=>protect('Local storage is unavailable or full.'))
+ function save(){team.save();if(ready)refresh()}
+ function summary(v){
+  return Object.values(v.tasks).filter(Boolean).length+' checked tasks, '+Object.keys(v.finance).length+' financial fields, '+v.contacts.custom.length+' contacts and '+v.contacts.log.length+' log entries.'
  }
- window.addEventListener('storage',e=>{
-  if(ready&&(e.key===storeKey||e.key===null)&&e.newValue!==initial)protect('This plan changed in another tab. Reload to see the newer copy.')
- })
- window.addEventListener('beforeunload',e=>{if(unsafe){e.preventDefault();e.returnValue=''}})
  const dialog=el('storage')
  function transfers(){
   pendingImport=null;el('apply').hidden=true;el('import').value='';el('importInfo').textContent=''
-  el('saveInfo').textContent=conflict?el('warning').textContent:'Progress saves automatically in this browser. Download a backup before clearing browser data or switching devices. Backups include your answers, checklists, estimates and saved contact notes. Offline files save separately.'
+  el('saveInfo').textContent='Changes sync automatically across devices. Wait for “Shared · Synced” before leaving. Downloaded files and calculator examples stay separate.'
   dialog.showModal()
  }
- el('backup').onclick=el('saved').onclick=transfers
- el('dismiss').onclick=()=>dialog.close()
+ el('earlier').onclick=el('backup').onclick=el('saved').onclick=transfers
+ el('dismiss').onclick=()=>{if(!busy)dialog.close()}
+ dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()})
+ function download(data,name){
+  const a=add(dialog,'a','')
+  const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+  a.href=url;a.download='Mediterra-'+name+localDay()+'.mediterra';a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),60000)
+  el('importInfo').textContent='Check your downloads for the encrypted backup.'
+ }
+ el('oldBackup').onclick=()=>download(oldText,'earlier-')
  el('export').onclick=async()=>{
-  try{
-   const data=await seal(JSON.stringify(state))
-   const a=add(dialog,'a','')
-   const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
-   a.href=url;a.download='Mediterra-'+localDay()+'.mediterra';a.click();a.remove()
-   setTimeout(()=>URL.revokeObjectURL(url),60000)
-   el('importInfo').textContent='Check your downloads for the encrypted backup.'
-  }catch{el('importInfo').textContent='Download failed. Try again before closing.'}
+  try{download(await seal(JSON.stringify(state)),'')}
+  catch{el('importInfo').textContent='Download failed. Try again before closing.'}
  }
  el('import').onchange=async()=>{
   const file=el('import').files[0]
@@ -91,24 +103,42 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
   if(!file)return
   try{
    if(file.size>10000000)throw Error()
-   const v=await unseal(await file.text())
+   const v=window.validatePlan(await unseal(await file.text()))
    if(el('import').files[0]!==file)return
    pendingImport=v
-   el('importInfo').textContent='Backup contains '+Object.values(v.tasks).filter(Boolean).length+' checked tasks and '+v.contacts.log.length+' contact entries. Replacing this browser’s plan cannot be undone. Save a backup first.'
+   el('importInfo').textContent='This backup contains '+summary(v)+' Restoring replaces progress for everyone. Download a backup of the current plan first.'
    el('apply').hidden=false
   }catch{el('importInfo').textContent='This file does not match this planner and password. Your progress is unchanged.'}
  }
- el('apply').onclick=async()=>{
-  if(!pendingImport||busy||!confirm('Replace the plan saved in this browser with the selected backup?'))return
+ async function restore(v,old){
+  if(!v||busy)return
+  if(!team.canRestore()){
+   el('importInfo').textContent='Close this window and wait for the plan to sync before importing.'
+   return
+  }
+  if(!confirm(old?'Share the earlier work, including any financial figures and contact notes, with everyone who has the password? Existing shared entries take priority.':'Replace the shared plan for everyone with this backup, including all figures and notes?'))return
   busy=true
   try{
-   await writing
-   const text=await seal(JSON.stringify(pendingImport))
-   if(localStorage.getItem(storeKey)!==initial)throw Error()
-   localStorage.setItem(storeKey,text);unsafe=false;location.reload()
-  }catch{el('importInfo').textContent='Restore paused. Check storage space or reload if another tab has changed the plan.'}
+   el('importInfo').textContent='Saving…'
+   if(old){
+    const blank=empty()
+    if(team.hasSharedPlan()){
+     blank.start=earlier.start
+     blank.weeks=earlier.weeks
+    }
+    v=window.mergePlans(blank,state,earlier).merged
+   }
+   if(!await team.restore(v))throw Error()
+   if(old){
+    el('earlier').hidden=true
+    try{localStorage.setItem('mediterra.earlier.seen','yes')}catch{}
+   }
+   dialog.close()
+  }catch{el('importInfo').textContent='Could not confirm the import. Close this window and check the latest shared plan before trying again.'}
   finally{busy=false}
  }
+ el('addOld').onclick=()=>restore(earlier,true)
+ el('apply').onclick=()=>restore(pendingImport,false)
  function doc(i,label,download=false){
   const a=document.createElement('a');a.textContent=label;a.href=urls[i].url
   if(download)a.download=urls[i].name
@@ -230,10 +260,10 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
  function show(data){
   const api={state,save,go:nav,doc,openGuide}
   materials(data)
-  window.mountGuide(el('guide'),api)
+  refreshGuide=window.mountGuide(el('guide'),api)
   progress=window.mountProgress(api,data.actions)
   contacts=window.mountDirectory(el('resources'),api)
-  window.mountFinance(el('finance'),api)
+  refreshFinance=window.mountFinance(el('finance'),api)
   window.mountGlossary(el('glossary'),api)
   for(const [name,[title,short,path]] of Object.entries(pages)){
    const a=add(el('navigation'),'a');links[name]=a;a.href='#'+name;a.setAttribute('aria-label',title)
@@ -241,18 +271,18 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
    for(const [k,v] of Object.entries({viewBox:'0 0 24 24',stroke:'currentColor',fill:'none','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v)
    p.setAttribute('d',path);svg.append(p);a.append(svg);add(a,'span',title,'desktop');add(a,'span',short,'mobile')
   }
-  el('mode').onclick=()=>{state.advanced=!state.advanced;mode();save()}
+  el('mode').onclick=()=>{state.advanced=!state.advanced;mode();refresh()
+   try{localStorage.setItem('mediterra.view',state.advanced?'advanced':'simple')}catch{}}
   mode()
   el('home').querySelector('.vista').append(el('welcome').querySelector('svg'))
   ready=true
   el('gate').hidden=el('welcome').hidden=true;el('app').hidden=false
-  route()
+  route();team.start()
  }
  window.addEventListener('hashchange',route)
  el('lock').onclick=async()=>{
-  await writing
-  if(unsafe&&!confirm('Some progress is unsaved. Lock and discard unsaved changes?'))return
-  unsafe=false;urls.forEach(u=>URL.revokeObjectURL(u.url));location.reload()
+  if(!await team.flush()&&!confirm('Some edits have not synced. Download a backup first if you need one. Lock anyway?'))return
+  team.discard();urls.forEach(u=>URL.revokeObjectURL(u.url));location.reload()
  }
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  el('reveal').onclick=()=>{pw.type=pw.type==='password'?'text':'password';el('reveal').textContent=pw.type==='text'?'Show':'Hide'}
@@ -264,14 +294,16 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
    const parts=await Promise.all([0,1,2].map(async i=>{const r=await fetch('plan'+i+'.bin');if(!r.ok)throw Error();return r.arrayBuffer()}))
    const b=new Uint8Array(await new Blob(parts).arrayBuffer())
    const c=crypto.subtle
-   const material=await c.importKey('raw',raw,'PBKDF2',false,['deriveKey']);raw.fill(0)
+   const material=await c.importKey('raw',raw,'PBKDF2',false,['deriveKey','deriveBits']);raw.fill(0)
    const derive=(salt,use)=>c.deriveKey({name:'PBKDF2',salt,iterations:1000000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,use)
    const key=await derive(b.slice(0,16),['decrypt'])
    const plain=await c.decrypt({name:'AES-GCM',iv:b.slice(16,28)},key,b.slice(28))
    const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))
    const data=await new Response(stream).json()
-   secret=await derive(extra,['encrypt','decrypt'])
-   await load()
+   const [backup,access]=await Promise.all([derive(extra,['encrypt','decrypt']),
+    c.deriveBits({name:'PBKDF2',salt:enc.encode('mediterra-team-access-v1'),iterations:1000000,hash:'SHA-256'},material,256)])
+   secret=backup
+   await load(b64(new Uint8Array(access)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''))
    show(data)
   }catch(err){
    msg.textContent=err.name==='OperationError'?'Incorrect password. Try again.':'Could not open the planner. Refresh in a current browser and try again.'

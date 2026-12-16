@@ -23,7 +23,7 @@
     <p id="msg" role="alert"></p>
    </form>
    <noscript>Enable JavaScript to unlock this workspace.</noscript>
-   <div class="fine">No account needed. Your progress stays on this browser.</div>
+   <div class="fine">No account needed. Everyone with the password can see and edit this plan, including financial figures and contact notes.</div>
   </div>
  </main>
 </div>
@@ -39,8 +39,9 @@
   </div>
  </aside>
  <main id="main">
- <div class="topline"><span class="eyebrow">IV ketamine &nbsp; / &nbsp; Albuquerque, NM</span><button id="saved" aria-live="polite">On this browser</button></div>
+ <div class="topline"><span class="eyebrow">IV ketamine &nbsp; / &nbsp; Albuquerque, NM</span><button id="saved" aria-live="polite">Connecting…</button></div>
  <div hidden id="warning" role="alert"></div>
+ <div class="row"><button hidden id="reviewConflict">Review changes</button><button hidden id="earlier">Earlier work on this device</button></div>
  <div class="pageTitle"><h1 id="heading" tabindex="-1">Start here</h1><span id="badge"></span></div>
  <div id="panel">
   <section id="home" class="stack" hidden>
@@ -79,13 +80,27 @@
 <dialog id="storage">
  <div class="split"><h2>Save &amp; restore</h2><button id="dismiss">Close</button></div>
  <p id="saveInfo"></p>
- <p>These planning notes use the shared project password. Anyone with that password and the backup or this browser can read them. Use a trusted device.</p>
+ <p>Anyone with the project password can read and change shared tasks, answers, financial figures and contact notes. Keep patient details and credentials out of the plan.</p>
  <button id="export" class="btn primary">Download encrypted backup</button>
  <hr>
+ <section id="oldSection" hidden>
+  <h3>Earlier work on this device</h3>
+  <p id="oldSummary"></p>
+  <div class="row"><button id="addOld">Add earlier work to the shared plan</button><button id="oldBackup">Download earlier backup</button></div>
+  <hr>
+ </section>
  <label for="import">Restore a planner backup</label>
  <input type="file" id="import" accept=".mediterra,.json,application/json">
- <p id="importInfo" role="status"></p><button id="apply" hidden>Replace local progress</button>
+ <p id="importInfo" role="status"></p><button id="apply" hidden>Replace shared plan</button>
 </dialog>
-<script src="guide.js?v=3"></script><script src="finance.js?v=3"></script><script src="directory.js?v=3"></script>
-<script src="progress.js?v=3"></script><script src="workspace.js?v=3"></script><script src="metrics.js?v=3"></script>
+<dialog id="compare" aria-labelledby="compareTitle">
+ <h2 id="compareTitle">Which changes should we keep?</h2>
+ <p id="groups" class="muted"></p>
+ <div id="versions" style="max-height:40vh;overflow:auto"></div>
+ <p>Choose a version for these differences. All other edits will be combined.</p>
+ <div class="row"><button id="keepShared" class="btn primary">Keep shared values</button><button id="keepLocal">Keep this device’s values</button><button id="defer">Decide later</button></div>
+</dialog>
+<script src="validate.js?v=4"></script><script src="merge.js?v=4"></script><script src="sync.js?v=4"></script>
+<script src="guide.js?v=4"></script><script src="finance.js?v=4"></script><script src="directory.js?v=4"></script>
+<script src="progress.js?v=4"></script><script src="workspace.js?v=4"></script><script src="metrics.js?v=4"></script>
 </body></html>

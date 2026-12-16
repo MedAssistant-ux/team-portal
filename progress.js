@@ -23,7 +23,8 @@
   const {state,save}=api, boxes=[],sections=[],phaseCounts=[],order=phases.flatMap(p=>p[2])
   const completed=i=>state.tasks[i]===true
   const focus=n=>{n.scrollIntoView({block:'start'});n.focus({preventScroll:true})}
-  let lastRecords=''
+  let lastRecords='',choiceSelect
+  const recordBoxes=new Map()
   function docs(){return [...basics,...window.guideChecklist(state.guide)]}
   function docSummary(){
    const rows=docs(),count=rows.filter(([k])=>state.records[k]===true).length
@@ -33,8 +34,12 @@
    const {count,total}=docSummary()
    el('docCount').textContent='Document checklist · '+count+' of '+total+' located'
    const rows=docs(),signature=JSON.stringify(rows)
-   if(signature===lastRecords)return
+   if(signature===lastRecords){
+    for(const [key,box] of recordBoxes)box.checked=state.records[key]===true
+    return
+   }
    lastRecords=signature
+   recordBoxes.clear()
    const root=el('records');root.replaceChildren()
    add(root,'p','Track which records you have located or confirmed do not apply. Keep the files and registration numbers in your own secure records.','muted')
    if(window.guideCount(state.guide)<5){
@@ -44,6 +49,7 @@
    for(const [key,title,hint] of rows){
     const row=add(root,'div','','record'),l=add(row,'label'),box=add(l,'input')
     box.type='checkbox';box.checked=state.records[key]===true
+    recordBoxes.set(key,box)
     add(l,'span',title);add(row,'p',hint)
     box.onchange=()=>{state.records[key]=box.checked;updateDocs();save()}
    }
@@ -86,7 +92,13 @@
    sections[ph].open=true
    focus(boxes[i])
   }
-  function sync(){
+  function sync(shared=false){
+   if(shared){
+    date.value=state.start||day(new Date())
+    lengths.forEach((n,i)=>{n.value=String(state.weeks[i])})
+    choiceSelect.value=state.decision||'Undecided'
+    estimate()
+   }
    const count=order.filter(completed).length,next=order.find(i=>!completed(i))
    el('workCount').textContent=count+' of '+order.length+' tasks complete'
    el('completion').value=count
@@ -115,7 +127,7 @@
     add(more,'summary','What to check');add(more,'p',action);add(more,'p',proof)
     if(i===33){
      const choice=add(row,'label','Current decision','choice')
-     const select=add(choice,'select');select.id='routeChoice'
+     const select=add(choice,'select');select.id='routeChoice';choiceSelect=select
      for(const name of ['Undecided','Independent','Franchise','Defer','Stop'])add(select,'option',name)
      select.value=state.decision||'Undecided'
      select.onchange=()=>{state.decision=select.value;save()}

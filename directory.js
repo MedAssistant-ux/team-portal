@@ -84,7 +84,7 @@ window.mountDirectory=(root,api)=>{
  topic.setAttribute('aria-label','Filter contacts by topic')
  option(topic,'Start here','Start here')
  option(topic,'All contacts','')
- option(topic,'My contacts','Mine')
+ option(topic,'Team contacts','Mine')
  for(const name of new Set(directory.map(d=>d.category)))if(name!=='Start here')option(topic,name)
  const person=make(tools,'select')
  person.setAttribute('aria-label','Filter history by contact')
@@ -122,6 +122,13 @@ window.mountDirectory=(root,api)=>{
   for(const c of contacts())option(node,c.name,c.id)
   node.value=chosen||''
  }
+ function sync(){
+  if(logging){
+   populateNames(person,'All contacts',person.value)
+   if(person.selectedIndex<0)person.value=''
+  }
+  draw()
+ }
  function draw(){
   const all=contacts(),outstanding=state.log.filter(pending)
   browse.setAttribute('aria-pressed',String(!logging))
@@ -157,7 +164,7 @@ window.mountDirectory=(root,api)=>{
   for(const c of items)renderContact(c)
   total.textContent=(topic.value==='Start here'?'Who to call first · ':'')+items.length+' of '+all.length+' contacts'
   more.hidden=items.length===all.length
-  if(!items.length)make(results,'p',topic.value==='Mine'&&!term?'Use Add contact to save your own business contacts.':'No matches. Try another name or topic.','card')
+  if(!items.length)make(results,'p',topic.value==='Mine'&&!term?'Use Add contact to save contacts for the team.':'No matches. Try another name or topic.','card')
   print.textContent='Print list'
   print.hidden=!items.length
   footer.textContent='Public contacts checked December 15, 2026. Confirm details before visiting. Private firms are examples.'
@@ -167,7 +174,7 @@ window.mountDirectory=(root,api)=>{
  function renderContact(c){
   const card=make(results,'section','','card mt-contact')
   const top=make(card,'div','','mt-buttons mt-topline')
-  make(top,'small',c.category||'My contacts','eyebrow')
+  make(top,'small',c.category||'Team contacts','eyebrow')
   if(directory.includes(c))link(top,'Source ↗',c.source)
   make(card,'h3',c.name)
   if(c.why)make(card,'p',c.why)
@@ -199,7 +206,7 @@ window.mountDirectory=(root,api)=>{
   if(l.next||l.due)button(row,l.done?'Reopen':'Mark done',()=>{l.done=!l.done;api.save();draw()})
   button(row,'Edit',()=>editEntry(l.contact,l))
   button(row,'Delete',()=>{
-   if(!confirm('Delete this log entry and its follow-up?'))return
+   if(!confirm('Delete this log entry and its follow-up for everyone?'))return
    state.log=state.log.filter(x=>x.id!==l.id);api.save();draw()
   })
  }
@@ -251,7 +258,7 @@ window.mountDirectory=(root,api)=>{
    topic.value='Mine';search.value='';api.save();draw();browse.focus()
   },c?()=>{
    const n=state.log.filter(l=>l.contact===c.id).length
-   if(!confirm('Delete '+c.name+(n?' and '+n+' linked log '+(n===1?'entry':'entries'):'')+'?'))return false
+   if(!confirm('Delete '+c.name+' from the shared plan'+(n?' and '+n+' linked log '+(n===1?'entry':'entries'):'')+'?'))return false
    state.custom=state.custom.filter(x=>x.id!==c.id)
    state.log=state.log.filter(l=>l.contact!==c.id)
    api.save();draw();return true
@@ -277,6 +284,6 @@ window.mountDirectory=(root,api)=>{
   })
  }
  draw()
- return {showLog,showDirectory}
+ return {showLog,showDirectory,sync}
 }
 })()

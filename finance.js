@@ -169,7 +169,7 @@
       }
       focus.textContent=msg;
     }
-    function load(){
+    function load(keepSections=false){
       for (const [key] of fields) {
         const value=(sample||saved)[key];
         controls[key].value=['string','number'].includes(typeof value) ? value : '';
@@ -178,11 +178,14 @@
       demo.textContent=sample?'Back to my figures':'Try an example';
       demo.setAttribute('aria-pressed',String(!!sample));
       hint.textContent=sample?'Illustration only. Edit these sample figures freely. They stay separate from your saved figures and clear when you leave the example.':'Use a typical month and the terms of a written franchise offer.';
-      offer.open=!!sample||fields.slice(5).some(([k])=>controls[k].value!=='');
-      options.open=fields.slice(9).some(([k])=>controls[k].value!=='');
+      if (!keepSections) {
+        offer.open=!!sample||fields.slice(5).some(([k])=>controls[k].value!=='');
+        options.open=fields.slice(9).some(([k])=>controls[k].value!=='');
+      }
       update();
     }
     demo.onclick=()=>{sample=sample?null:{...example};load()};
     load();
+    return ()=>{if (!sample) load(true)};
   };
 })();
