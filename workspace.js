@@ -12,7 +12,7 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
   research:['Research & Documents','Library','M3 4h7l2 3h9v13H3z M7 12h10 M7 16h6']
  }
  const links={}
- let state,secret,team,refreshGuide,refreshFinance,earlier,oldText,busy=false,pendingImport=null
+ let state,secret,priorBackup,team,refreshGuide,refreshFinance,earlier,oldText,busy=false,pendingImport=null
  let progress,contacts,current='',ready=false
  const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
  const empty=()=>({version:1,advanced:false,start:localDay(),review:false,guide:{},tasks:{},records:{},contacts:{custom:[],log:[]},weeks:[1,3,6,2],finance:{}})
@@ -27,7 +27,13 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
  async function unseal(text){
   const f=JSON.parse(text)
   if(f?.format!=='mediterra-1')throw Error('format')
-  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(f.iv),additionalData:extra},secret,bytes(f.data))
+  const options={name:'AES-GCM',iv:bytes(f.iv),additionalData:extra},data=bytes(f.data)
+  let raw
+  try{raw=await crypto.subtle.decrypt(options,secret,data)}
+  catch(error){
+   if(!priorBackup||error.name!=='OperationError')throw error
+   raw=await crypto.subtle.decrypt(options,priorBackup,data)
+  }
   return JSON.parse(new TextDecoder().decode(raw))
  }
  function status(text,warning=''){
@@ -291,7 +297,7 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
   go.disabled=true;go.textContent='Unlocking…';msg.textContent=''
   try{
    const raw=enc.encode(pw.value);pw.value='';pw.type='password';el('reveal').textContent='Show'
-   const parts=await Promise.all([0,1,2].map(async i=>{const r=await fetch('plan'+i+'.bin');if(!r.ok)throw Error();return r.arrayBuffer()}))
+   const parts=await Promise.all([0,1,2].map(async i=>{const r=await fetch('plan'+i+'.bin?v=5');if(!r.ok)throw Error();return r.arrayBuffer()}))
    const b=new Uint8Array(await new Blob(parts).arrayBuffer())
    const c=crypto.subtle
    const material=await c.importKey('raw',raw,'PBKDF2',false,['deriveKey','deriveBits']);raw.fill(0)
@@ -300,6 +306,9 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
    const plain=await c.decrypt({name:'AES-GCM',iv:b.slice(16,28)},key,b.slice(28))
    const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))
    const data=await new Response(stream).json()
+   // Only an unlocked bundle can supply the decryption key for older backups.
+   priorBackup=data.priorBackupKey?await c.importKey('raw',bytes(data.priorBackupKey),'AES-GCM',false,['decrypt']):null
+   delete data.priorBackupKey
    const [backup,access]=await Promise.all([derive(extra,['encrypt','decrypt']),
     c.deriveBits({name:'PBKDF2',salt:enc.encode('mediterra-team-access-v1'),iterations:1000000,hash:'SHA-256'},material,256)])
    secret=backup
