@@ -1,88 +1,102 @@
+'use strict';
 (()=>{
- const pages=['Overview','Checklist','Questions','Guide','Questionnaire','Calculator','Review','Resources']
- const viewer=el('viewer'),frame=el('frame'),pref='mtp-consent-v1',identity='mtp-visitor-v1'
- function get(k){try{return localStorage.getItem(k)}catch{return null}}
- function put(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch{}}
- let stat=null,start,last,lastInput,lastSend,view='Overview',lastAction=0
+ const pref='mtp-consent-v1',marker='mtp-last-visit-day',privacy=el('privacy')
+ const blocked=navigator.globalPrivacyControl===true||navigator.doNotTrack==='1'||window.doNotTrack==='1'
+ function read(k){try{return localStorage.getItem(k)}catch{return null}}
+ function write(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
+ let enabled=!blocked&&read(pref)!=='no', visit=null
+ let previous=0,activeUntil=0,sent=0,running=false
+ const now=()=>performance.now()
+ const home=()=>el('gate').hidden&&!el('panel').hidden&&location.hash!=='#resources'
+ const eligible=()=>enabled&&home()&&!document.hidden&&document.hasFocus()
+ function updateControl(){
+  privacy.hidden=!home()
+  privacy.disabled=blocked
+  privacy.textContent=blocked?'Statistics off · Browser preference':enabled?'Portal statistics on · Turn off':'Portal statistics off · Turn on'
+ }
  function section(){
-  if(viewer.open)return view
-  if(!el('directory').hidden)return 'Resources'
-  for(const id of ['questions','tasks']){
-   const b=el(id).getBoundingClientRect()
-   if(el(id).open&&b.top<innerHeight*.65&&b.bottom>0)return id==='tasks'?'Checklist':'Questions'
+  for(const [id,index] of [['questions',2],['tasks',1]]){
+   const item=el(id)
+   if(!item.open)continue
+   const r=item.getBoundingClientRect()
+   if(r.top<innerHeight*.7&&r.bottom>0)return index
   }
-  return 'Overview'
+  return 0
+ }
+ function post(){
+  if(!visit||!eligible())return
+  sent=now();visit.seq++
+  const body=JSON.stringify({...visit,time:visit.time.map(Math.floor)})
+  fetch('https://mediterra-activity.sidefxmayvary.chatgpt.site/collect',{
+   method:'POST',credentials:'omit',referrerPolicy:'origin',keepalive:true,body
+  }).catch(()=>{})
+ }
+ function start(){
+  if(!eligible())return
+  if(!running){
+   previous=now();activeUntil=previous+60000;running=true
+  }
+  if(visit)return
+  const today=Math.floor(Date.now()/86400000),prior=Number(read(marker))
+  const ua=navigator.userAgent
+  visit={sid:crypto.randomUUID(),seq:0,returning:prior>0&&prior<=today&&today-prior<90,
+   device:/iPad|Tablet/.test(ua)?'Tablet':/Mobile|Android/.test(ua)?'Mobile':'Desktop',
+   browser:/Firefox|FxiOS/.test(ua)?'Firefox':/Edg/.test(ua)?'Edge':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other',
+   time:[0,0,0],counts:[1,0,0],checks:0,depth:0,page:section()}
+  write(marker,String(today))
+  post()
  }
  function tick(){
-  if(!stat)return
-  const t=Date.now(),dt=t-last;last=t
-  if(dt<0||t-start>86400000){stat=null;return}
-  if(!document.hidden&&t-lastInput<60000&&dt<6500)stat.time[pages.indexOf(stat.page)]+=dt/1000
+  if(!eligible()){running=false;return}
+  if(!running||!visit){start();return}
+  const t=now(),delta=Math.min(activeUntil,t)-previous
+  if(delta>0&&delta<=6000)visit.time[visit.page]+=delta/1000
+  previous=t;visit.page=section()
+  if(t-sent>=20000&&t<=activeUntil+20000)post()
  }
- function send(){
-  if(!stat)return
-  lastSend=Date.now();stat.seq++
-  const body=JSON.stringify({...stat,time:stat.time.map(Math.floor)})
-  fetch('https://mediterra-activity.sidefxmayvary.chatgpt.site/collect',{method:'POST',body,credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{})
+ function sync(){
+  updateControl()
+  if(eligible())start()
+  else running=false
  }
- function event(action,where=section()){
-  if(!stat)return
-  tick();if(!stat)return
-  stat.page=where
-  if(stat.log.length>=120)stat.log.shift()
-  stat.log.push([Math.floor((Date.now()-start)/1000),action,where]);send()
+ function setMode(value){
+  enabled=!blocked&&value
+  if(!enabled){running=false;visit=null;write(marker,null)}
+  sync()
  }
- function enable(){
-  if(stat)return
-  let vid=get(identity)
-  if(!vid||!/^[-0-9a-f]{36}$/.test(vid))vid=crypto.randomUUID()
-  put(identity,vid)
-  const ua=navigator.userAgent
-  start=last=lastInput=Date.now()
-  stat={vid,sid:crypto.randomUUID(),seq:0,log:[],page:section(),time:pages.map(()=>0),depth:0,
-   device:/iPad|Tablet/.test(ua)?'Tablet':/Mobile|Android/.test(ua)?'Mobile':'Desktop',
-   browser:/Firefox|FxiOS/.test(ua)?'Firefox':/Edg/.test(ua)?'Edge':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other'}
-  event('Visit')
+ privacy.onclick=()=>{if(!blocked){write(pref,enabled?'no':'yes');setMode(!enabled)}}
+ window.addEventListener('storage',e=>{if(e.key===pref)setMode(e.newValue!=='no')})
+ write('mtp-visitor-v1',null)
+ if(!enabled)write(marker,null)
+ new MutationObserver(sync).observe(el('gate'),{attributes:true,attributeFilter:['hidden']})
+ window.addEventListener('hashchange',sync)
+ window.addEventListener('focus',sync)
+ window.addEventListener('blur',()=>{running=false})
+ document.addEventListener('visibilitychange',sync)
+ function activity(){
+  if(!eligible()||!visit)return
+  activeUntil=now()+60000
  }
- function choice(allow){
-  el('choice').hidden=true;put(pref,allow?'yes':'no')
-  if(allow)enable();else{stat=null;put(identity,null)}
-  el('privacy').textContent='Analytics '+(allow?'on':'off')+' · Change'
+ window.addEventListener('scroll',()=>{
+  if(!eligible()||!visit)return
+  activity()
+  const height=document.documentElement.scrollHeight
+  if(height>innerHeight)visit.depth=Math.max(visit.depth,Math.min(100,Math.round(100*(scrollY+innerHeight)/height)))
+ },{passive:true})
+ for(const [id,index] of [['tasks',1],['questions',2]]){
+  const panel=el(id)
+  panel.addEventListener('toggle',()=>{
+   if(!eligible()||!visit)return
+   activity();tick()
+   if(panel.open)visit.counts[index]++
+   post()
+  })
+  panel.addEventListener('pointerdown',activity,{passive:true})
  }
- el('privacy').onclick=()=>{el('choice').hidden=false;el('choice').scrollIntoView()}
- el('yes').onclick=()=>choice(true);el('no').onclick=()=>choice(false)
- window.addEventListener('storage',e=>{if(e.key===pref&&e.newValue!=='yes'){stat=null;el('privacy').textContent='Analytics off · Change'}})
- new MutationObserver(()=>{
-  if(el('gate').hidden){route();el('privacy').hidden=false
-   if(!get(pref))el('choice').hidden=false;else choice(get(pref)==='yes')
-  }
- }).observe(el('gate'),{attributes:true,attributeFilter:['hidden']})
- function active(){lastInput=Date.now()}
- for(const kind of ['pointerdown','scroll','keydown','mousemove','touchstart'])window.addEventListener(kind,active,{passive:true})
- window.addEventListener('scroll',()=>{if(stat&&!viewer.open)stat.depth=Math.max(stat.depth,Math.min(100,Math.round(100*(scrollY+innerHeight)/document.documentElement.scrollHeight)))},{passive:true})
- el('docs').addEventListener('click',e=>{
-  const a=e.target.closest('a');if(!a)return
-  const page=['Guide','Questionnaire','Questionnaire','Calculator','Calculator','Review'][[...el('docs').children].indexOf(a)]
-  if(a.download||e.ctrlKey||e.metaKey){event(a.download?'Download':'Open',page);return}
-  e.preventDefault();view=page;el('full').href=a.href;frame.src=a.href;viewer.showModal();event('Open',page)
+ el('tasks').addEventListener('change',()=>{
+  if(!eligible()||!visit)return
+  activity();tick();visit.checks++;post()
  })
- frame.onload=()=>{if(view==='Calculator'&&viewer.open){try{
-  const doc=frame.contentDocument
-  doc.addEventListener('scroll',active);doc.addEventListener('keydown',active)
-  doc.addEventListener('click',()=>{active();if(Date.now()-lastAction>1200){lastAction=Date.now();event('Interact','Calculator')}})
- }catch{}}}
- el('full').onclick=()=>event('Open',view)
- el('close').onclick=()=>viewer.close()
- viewer.onclose=()=>{frame.removeAttribute('src');event('Close',view);view='Overview';event('View')}
- for(const id of ['questions','tasks'])el(id).ontoggle=()=>event(el(id).open?'Open':'Close',id==='tasks'?'Checklist':'Questions')
- el('tasks').onchange=e=>event(e.target.checked?'Check':'Uncheck','Checklist')
- el('contacts').onclick=e=>{if(e.target.closest('a'))event('Interact','Resources')}
- window.addEventListener('hashchange',()=>event('View'))
- el('lock').addEventListener('click',()=>{event('Lock');stat=null},true)
- document.addEventListener('visibilitychange',()=>{if(stat){last=Date.now();if(document.hidden)send();else{active();send()}}})
- window.addEventListener('pagehide',send)
- setInterval(()=>{if(!stat||document.hidden)return;tick();if(!stat)return
-  if(section()!==stat.page)event('View')
-  else if(Date.now()-lastSend>19500&&Date.now()-lastInput<80000)send()
- },2000)
+ el('lock').addEventListener('click',()=>{if(eligible()&&visit){tick();post()}running=false;visit=null},true)
+ setInterval(tick,2000)
 })()

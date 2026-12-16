@@ -30,3 +30,5 @@ function route(){
  window.scrollTo(0,0)
 }
 window.addEventListener('hashchange',route)
+// Route the directory independently of optional usage statistics.
+new MutationObserver(route).observe(el('gate'),{attributes:true,attributeFilter:['hidden']})
