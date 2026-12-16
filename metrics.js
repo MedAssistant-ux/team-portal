@@ -7,7 +7,7 @@
  let enabled=!blocked&&read(pref)!=='no', visit=null
  let previous=0,activeUntil=0,sent=0,running=false
  const now=()=>performance.now()
- const home=()=>el('gate').hidden&&!el('panel').hidden&&location.hash!=='#resources'
+ const home=()=>el('gate').hidden&&!el('panel').hidden&&['','#home','#progress'].includes(location.hash)
  const eligible=()=>enabled&&home()&&!document.hidden&&document.hasFocus()
  function updateControl(){
   privacy.hidden=!home()
@@ -15,11 +15,10 @@
   privacy.textContent=blocked?'Statistics off · Browser preference':enabled?'Portal statistics on · Turn off':'Portal statistics off · Turn on'
  }
  function section(){
-  for(const [id,index] of [['questions',2],['tasks',1]]){
-   const item=el(id)
-   if(!item.open)continue
-   const r=item.getBoundingClientRect()
-   if(r.top<innerHeight*.7&&r.bottom>0)return index
+  if(!el('progress').hidden)return 1
+  if(!el('guide').hidden){
+   const r=el('guide').getBoundingClientRect()
+   if(r.top<innerHeight*.75&&r.bottom>0)return 2
   }
   return 0
  }
@@ -42,7 +41,7 @@
   visit={sid:crypto.randomUUID(),seq:0,returning:prior>0&&prior<=today&&today-prior<90,
    device:/iPad|Tablet/.test(ua)?'Tablet':/Mobile|Android/.test(ua)?'Mobile':'Desktop',
    browser:/Firefox|FxiOS/.test(ua)?'Firefox':/Edg/.test(ua)?'Edge':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other',
-   time:[0,0,0],counts:[1,0,0],checks:0,depth:0,page:section()}
+   time:[0,0,0],counts:[1,el('progress').hidden?0:1,0],checks:0,depth:0,page:section()}
   write(marker,String(today))
   post()
  }
@@ -83,17 +82,21 @@
   const height=document.documentElement.scrollHeight
   if(height>innerHeight)visit.depth=Math.max(visit.depth,Math.min(100,Math.round(100*(scrollY+innerHeight)/height)))
  },{passive:true})
- for(const [id,index] of [['tasks',1],['questions',2]]){
-  const panel=el(id)
-  panel.addEventListener('toggle',()=>{
-   if(!eligible()||!visit)return
-   activity();tick()
-   if(panel.open)visit.counts[index]++
-   post()
-  })
-  panel.addEventListener('pointerdown',activity,{passive:true})
- }
- el('tasks').addEventListener('change',()=>{
+ window.addEventListener('planner-route',()=>{
+  const existing=visit
+  sync()
+  if(!eligible()||!existing||!visit)return
+  activity();tick()
+  if(!el('progress').hidden)visit.counts[1]++
+  post()
+ })
+ window.addEventListener('planner-guide',()=>{
+  if(!eligible()||!visit)return
+  activity();tick();visit.counts[2]++;post()
+ })
+ el('tasks').addEventListener('pointerdown',activity,{passive:true})
+ el('tasks').addEventListener('change',e=>{
+  if(e.target.type!=='checkbox')return
   if(!eligible()||!visit)return
   activity();tick();visit.checks++;post()
  })

@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id)
 const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Denver',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
 const stamp=t=>fmt.format(t)
 const duration=t=>Math.floor(t/60)+'m '+t%60+'s'
-const names=['Main screen','Launch checklist','Owner questions']
+const names=['Start Here','My Progress','Five questions']
 const sum=a=>a.reduce((x,y)=>x+y,0)
 function add(p,tag,t){const n=document.createElement(tag);n.textContent=t;p.append(n);return n}
 let secret='',data,busy=false
