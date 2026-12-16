@@ -66,6 +66,19 @@ details[open]>summary{margin-bottom:10px}
 #saved.problem:before{background:#b94b25}
 #badge{font-size:.84rem;font-weight:600;color:var(--teal)}
 .pageTitle{margin-bottom:22px}
+.guide-download{display:grid;grid-template-columns:auto 1fr auto;gap:2px 14px;width:100%;padding:12px 20px 12px 14px;border-radius:15px;background:#ffda91;border:1px solid #e6b35b;color:#113e37;line-height:1.3;box-shadow:0 2px 0 #b8782326}
+.guide-download svg{width:42px;height:42px;padding:9px;border-radius:50%;background:#114f47;color:white}
+.guide-download strong{font-size:1.125rem;letter-spacing:-.015em}
+.guide-download span{font-size:.875rem;font-weight:550;color:#424c38}
+.guide-download:hover{background:#ffd078;border-color:#c68c31}
+.guide-download:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+.guide-download:active{background:#fac566;box-shadow:none}
+@media(max-width:520px){
+ .guide-download{grid-template-columns:auto 1fr;column-gap:12px;padding:12px 14px}
+ .guide-download svg{grid-row:span 2}
+ .guide-download strong{font-size:1.0625rem}
+ .guide-download span{font-size:.8125rem}
+}
 .banner{position:relative;isolation:isolate;background:#114f47;color:white;border-radius:20px;overflow:hidden;padding:clamp(24px,3.4vw,44px)}
 .banner .vista{position:absolute;inset:0 0 0 50%;z-index:-1;mask-image:linear-gradient(to right,transparent,#000 76%)}
 .banner .vista svg{object-position:right}

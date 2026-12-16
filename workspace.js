@@ -156,11 +156,13 @@ function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=n
    const type=d.name.endsWith('.pdf')?'application/pdf':'text/html'
    urls.push({name:d.name,url:URL.createObjectURL(new Blob([bytes(d.content)],{type}))})
   }
-  const guide=doc(0,'Download full guide · PDF, 62 pages',true)
-  guide.className='btn'
+  const guide=doc(0,'',true)
+  guide.className='btn guide-download'
+  add(guide,'strong','Download full guide')
+  add(guide,'span','PDF · 62 pages')
   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
   const path=document.createElementNS(icon.namespaceURI,'path')
-  for(const [k,v] of Object.entries({width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v)
+  for(const [k,v] of Object.entries({width:24,height:24,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v)
   path.setAttribute('d','M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4')
   icon.append(path);guide.prepend(icon)
   el('home').prepend(guide)
